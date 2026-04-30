@@ -249,10 +249,7 @@ IMPORTANTE: Solo devuelve JSON valido, sin texto fuera del JSON.`;
 async function callAI(userMsg, context) {
     const apiKey = S.apiKey;
     if(!apiKey) {
-        return {
-            message: 'Necesito tu API Key de Claude para funcionar con IA. Ve a Perfil > Configuracion y agrega tu API Key. Mientras tanto, puedo registrar datos basicos si me dices que comiste.',
-            actions: []
-        };
+        return localParse(userMsg);
     }
 
     const messages = [];
@@ -301,60 +298,208 @@ async function callAI(userMsg, context) {
     }
 }
 
-// Local fallback parser when API is unavailable
+// Local parser - works without API key
 function localParse(msg) {
     const lower = msg.toLowerCase();
     const result = { message: '', actions: [] };
 
     // Water
-    if(lower.includes('agua') || lower.includes('vaso') || lower.includes('water')) {
-        const match = msg.match(/(\d+)\s*(vasos?|glasses?)/i);
+    if(lower.match(/agua|vaso|hidrat|tomar agua|tome agua/)) {
+        const match = msg.match(/(\d+)\s*(vasos?|litros?)/i);
         const glasses = match ? parseInt(match[1]) : 1;
         result.actions.push({ type: 'water', data: { glasses } });
-        result.message = `Registre ${glasses} vaso(s) de agua. Sigue hidratandote!`;
+        const total = (S.water[today()]||0) + glasses;
+        result.message = `${glasses} vaso(s) de agua registrado. Llevas ${total}/${S.goals.water} hoy.`;
         return result;
     }
 
     // Weight
-    if(lower.match(/peso\s*[\d]|(\d+\.?\d*)\s*kg/)) {
-        const match = msg.match(/(\d+\.?\d*)\s*kg/i) || msg.match(/peso\s*:?\s*(\d+\.?\d*)/i);
+    if(lower.match(/peso|(\d+\.?\d*)\s*kg|(\d+\.?\d*)\s*kilos/)) {
+        const match = msg.match(/(\d+\.?\d*)\s*(kg|kilos?)/i) || msg.match(/peso\s*:?\s*(\d+\.?\d*)/i);
         if(match) {
-            result.actions.push({ type: 'vitals', data: { weight: parseFloat(match[1]) } });
-            result.message = `Peso registrado: ${match[1]} kg`;
+            const w = parseFloat(match[1]);
+            result.actions.push({ type: 'vitals', data: { weight: w } });
+            result.message = `Peso registrado: ${w} kg.`;
+            if(S.goals.weightGoal) {
+                const diff = (w - S.goals.weightGoal).toFixed(1);
+                result.message += diff > 0 ? ` Te faltan ${diff} kg para tu meta.` : diff < 0 ? ` Estas ${Math.abs(diff)} kg por debajo de tu meta!` : ' Estas en tu peso objetivo!';
+            }
             return result;
         }
     }
 
     // Blood pressure
-    if(lower.includes('presion') || lower.match(/\d+\/\d+/)) {
-        const match = msg.match(/(\d+)\s*\/\s*(\d+)/);
+    if(lower.match(/presion|tension|\d+\s*\/\s*\d+/)) {
+        const match = msg.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
         if(match) {
-            result.actions.push({ type: 'vitals', data: { bpSys: parseInt(match[1]), bpDia: parseInt(match[2]) } });
-            result.message = `Presion registrada: ${match[1]}/${match[2]} mmHg`;
+            const sys = parseInt(match[1]), dia = parseInt(match[2]);
+            result.actions.push({ type: 'vitals', data: { bpSys: sys, bpDia: dia } });
+            let eval_ = 'normal';
+            if(sys >= 140 || dia >= 90) eval_ = 'alta - consulta a tu medico';
+            else if(sys >= 130 || dia >= 85) eval_ = 'elevada - estate atento';
+            else if(sys < 90 || dia < 60) eval_ = 'baja - monitorea';
+            result.message = `Presion registrada: ${sys}/${dia} mmHg. Evaluacion: ${eval_}.`;
+            return result;
+        }
+    }
+
+    // Heart rate
+    if(lower.match(/frecuencia|pulso|latidos|(\d+)\s*bpm/)) {
+        const match = msg.match(/(\d+)\s*(bpm|latidos|pulsaciones)/i) || msg.match(/(?:frecuencia|pulso)\s*:?\s*(\d+)/i);
+        if(match) {
+            const hr = parseInt(match[1]);
+            result.actions.push({ type: 'vitals', data: { hr } });
+            result.message = `Frecuencia cardiaca registrada: ${hr} bpm.`;
+            return result;
+        }
+    }
+
+    // Sleep
+    if(lower.match(/dormi|sueno|horas.*dormi|dormir/)) {
+        const match = msg.match(/(\d+\.?\d*)\s*(horas?|hrs?)/i) || msg.match(/dormi\s*(\d+\.?\d*)/i);
+        if(match) {
+            const sleep = parseFloat(match[1]);
+            result.actions.push({ type: 'vitals', data: { sleep } });
+            let eval_ = sleep >= 7 ? 'Excelente descanso!' : sleep >= 5 ? 'Intenta dormir un poco mas.' : 'Muy poco sueno, prioriza tu descanso.';
+            result.message = `Sueno registrado: ${sleep} horas. ${eval_}`;
             return result;
         }
     }
 
     // Mood
-    const moods = {bien:'\u{1F60A}',mal:'\u{1F61E}',cansado:'\u{1F634}',feliz:'\u{1F604}',estresado:'\u{1F624}',triste:'\u{1F622}',energetico:'\u{1F4AA}',ansioso:'\u{1F630}'};
-    for(const [m,e] of Object.entries(moods)) {
-        if(lower.includes(m)) {
-            result.actions.push({ type: 'mood', data: { mood: m, emoji: e, note: msg } });
-            result.message = `Estado de animo registrado: ${e} ${m}`;
+    const moods = {
+        excelente:['\u{1F929}','excelente'],genial:['\u{1F929}','genial'],increible:['\u{1F929}','increible'],
+        bien:['\u{1F60A}','bien'],bueno:['\u{1F60A}','bien'],contento:['\u{1F60A}','contento'],
+        feliz:['\u{1F604}','feliz'],alegre:['\u{1F604}','feliz'],
+        normal:['\u{1F610}','normal'],regular:['\u{1F610}','regular'],'mas o menos':['\u{1F610}','regular'],
+        cansado:['\u{1F634}','cansado'],agotado:['\u{1F634}','agotado'],fatiga:['\u{1F634}','fatigado'],
+        mal:['\u{1F61E}','mal'],terrible:['\u{1F61E}','terrible'],
+        estresado:['\u{1F624}','estresado'],estres:['\u{1F624}','estresado'],
+        triste:['\u{1F622}','triste'],deprimido:['\u{1F622}','deprimido'],
+        ansioso:['\u{1F630}','ansioso'],nervioso:['\u{1F630}','nervioso'],
+        energetico:['\u{1F4AA}','energetico'],activo:['\u{1F4AA}','activo'],motivado:['\u{1F4AA}','motivado'],
+        enfermo:['\u{1F912}','enfermo'],dolor:['\u{1F915}','con dolor'],adolorido:['\u{1F915}','adolorido']
+    };
+    for(const [key,[emoji,mood]] of Object.entries(moods)) {
+        if(lower.includes(key)) {
+            result.actions.push({ type: 'mood', data: { mood, emoji, note: msg } });
+            const tips = {
+                cansado:'Descansa un poco y toma agua.',bien:'Sigue asi!',feliz:'Que bueno!',
+                mal:'Espero que mejores pronto.',estresado:'Intenta respirar profundo.',
+                energetico:'Aprovecha esa energia!',enfermo:'Cuidate mucho, descansa.'
+            };
+            result.message = `${emoji} Estado registrado: ${mood}. ${tips[mood]||'Gracias por compartir.'}`;
             return result;
         }
     }
 
-    // Food - try to match from database
+    // Exercise
+    const exTypes = {
+        corr:['\u{1F3C3}','correr',10],camin:['\u{1F6B6}','caminar',4],trota:['\u{1F3C3}','trotar',8],
+        cicl:['\u{1F6B4}','ciclismo',8],bici:['\u{1F6B4}','ciclismo',8],
+        nat:['\u{1F3CA}','natacion',9],nad:['\u{1F3CA}','natacion',9],
+        pesa:['\u{1F4AA}','pesas',6],gimnas:['\u{1F3CB}\uFE0F','gimnasio',6],gym:['\u{1F3CB}\uFE0F','gimnasio',6],
+        yoga:['\u{1F9D8}','yoga',3],
+        futbol:['\u26BD','futbol',8],
+        hiit:['\u{1F525}','hiit',12],crossfit:['\u{1F525}','crossfit',12],
+        cardio:['\u{1F3C3}','cardio',8],
+        estir:['\u{1F9D8}','estiramiento',2],
+        bask:['\u{1F3C0}','basketball',8],tenis:['\u{1F3BE}','tenis',7],
+        bail:['\u{1F483}','baile',6],zumba:['\u{1F483}','zumba',7]
+    };
+
+    for(const [key,[icon,type,calMin]] of Object.entries(exTypes)) {
+        if(lower.includes(key)) {
+            const durMatch = msg.match(/(\d+)\s*(min|minutos?|hrs?|horas?)/i);
+            let duration = durMatch ? parseFloat(durMatch[1]) : 30;
+            if(durMatch && durMatch[2].match(/hrs?|horas?/i)) duration *= 60;
+            const cal = Math.round(calMin * duration);
+            const distMatch = msg.match(/(\d+\.?\d*)\s*(km|kilometros?)/i);
+            const distance = distMatch ? parseFloat(distMatch[1]) : 0;
+            result.actions.push({ type: 'exercise', data: { type, duration, cal, distance, hr: 0, notes: msg } });
+            result.message = `${icon} Registrado: ${type} ${duration} min (~${cal} kcal quemadas).`;
+            if(distance) result.message += ` Distancia: ${distance} km.`;
+            result.message += ' Buen trabajo!';
+            return result;
+        }
+    }
+
+    // Market / Groceries
+    if(lower.match(/mercado|compre|supermercado|tienda|compr[ae]/)) {
+        const items = [];
+        // Try to extract product names from the message
+        const productWords = msg.replace(/[,.]|y\s/gi, '|').split('|').map(s=>s.trim()).filter(s=>s.length>2);
+        // Match against food database
+        for(const word of productWords) {
+            const wl = word.toLowerCase();
+            for(const f of FOODS) {
+                if(wl.includes(f.n.toLowerCase())) {
+                    items.push({ name: f.n, qty: 1, unit: 'und', price: 0, category: 'otros' });
+                }
+            }
+        }
+        if(items.length > 0) {
+            result.actions.push({ type: 'market', data: { items } });
+            result.message = `Lista de mercado actualizada: ${items.map(i=>i.name).join(', ')}.`;
+            return result;
+        }
+        result.message = 'Dime que productos compraste. Ej: "Compre pollo, arroz, bananos y leche".';
+        return result;
+    }
+
+    // Summary / Analysis
+    if(lower.match(/resumen|como voy|analisis|estadisticas|progreso|balance/)) {
+        const t = today();
+        const food = S.food[t] || [];
+        const water = S.water[t] || 0;
+        const ex = S.exercise[t] || [];
+        let cal=0,prot=0,carbs=0,fats=0;
+        food.forEach(f=>{cal+=f.cal||0;prot+=f.prot||0;carbs+=f.carbs||0;fats+=f.fats||0;});
+        const exCal = ex.reduce((s,e)=>s+(e.cal||0),0);
+
+        let summary = `Resumen de hoy:\n`;
+        summary += `Calorias: ${Math.round(cal)} / ${S.goals.cal} kcal (${Math.round(cal/S.goals.cal*100)}%)\n`;
+        summary += `Proteina: ${Math.round(prot)} / ${S.goals.prot}g (${Math.round(prot/S.goals.prot*100)}%)\n`;
+        summary += `Agua: ${water} / ${S.goals.water} vasos\n`;
+        if(exCal > 0) summary += `Ejercicio: ${exCal} kcal quemadas\n`;
+        summary += `Balance neto: ${Math.round(cal - exCal)} kcal\n`;
+        summary += `Racha: ${S.profile.streak} dias seguidos`;
+
+        const remaining = S.goals.cal - cal;
+        if(remaining > 0) summary += `\n\nTe faltan ~${Math.round(remaining)} kcal para tu meta.`;
+        if(prot < S.goals.prot) summary += ` Necesitas ~${Math.round(S.goals.prot-prot)}g mas de proteina.`;
+
+        result.actions.push({ type: 'insight', data: { text: summary } });
+        result.message = summary;
+        return result;
+    }
+
+    // Food - match from database (improved matching)
     const foodMatches = [];
-    for(const f of [...FOODS, ...S.customFoods]) {
-        const fname = (f.n || f.name || '').toLowerCase();
-        if(fname && lower.includes(fname.toLowerCase())) {
+    const allFoods = [...FOODS, ...S.customFoods.map(f=>({n:f.name,c:f.cal,p:f.prot,cb:f.carbs,f:f.fats,fb:f.fiber,s:f.sodium,sv:f.serving}))];
+
+    // Sort by name length descending to match longer names first (e.g., "arepa con queso" before "arepa")
+    const sortedFoods = [...allFoods].sort((a,b)=>(b.n||'').length-(a.n||'').length);
+
+    const matched = new Set();
+    for(const f of sortedFoods) {
+        const fname = (f.n||'').toLowerCase();
+        if(fname && lower.includes(fname) && !matched.has(fname)) {
+            matched.add(fname);
             const sv = f.sv || 100;
+            // Try to find quantity in message near the food name
+            const qtyPattern = new RegExp(`(\\d+\\.?\\d*)\\s*(?:g|gr|gramos?|porciones?|und|unidades?)?\\s*(?:de\\s+)?${fname.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`, 'i');
+            const qtyMatch = msg.match(qtyPattern);
+            const qty = qtyMatch ? parseFloat(qtyMatch[1]) : sv;
+            const ratio = qty / sv;
             foodMatches.push({
-                name: f.n || f.name, qty: sv, unit: 'g',
-                cal: f.c || f.cal, prot: f.p || f.prot, carbs: f.cb || f.carbs,
-                fats: f.f || f.fats, fiber: f.fb || f.fiber || 0, sodium: f.s || f.sodium || 0
+                name: f.n, qty, unit: 'g',
+                cal: Math.round(f.c * ratio),
+                prot: Math.round(f.p * ratio * 10)/10,
+                carbs: Math.round(f.cb * ratio * 10)/10,
+                fats: Math.round(f.f * ratio * 10)/10,
+                fiber: Math.round((f.fb||0) * ratio * 10)/10,
+                sodium: Math.round((f.s||0) * ratio)
             });
         }
     }
@@ -363,11 +508,16 @@ function localParse(msg) {
         const meal = guessMeal();
         result.actions.push({ type: 'food', data: { meal, items: foodMatches } });
         const totalCal = foodMatches.reduce((s,i)=>s+i.cal,0);
-        result.message = `Registre ${foodMatches.map(f=>f.name).join(', ')} (~${totalCal} kcal) en ${meal}.`;
+        const totalProt = foodMatches.reduce((s,i)=>s+i.prot,0);
+        const dayTotal = (S.food[today()]||[]).reduce((s,f)=>s+(f.cal||0),0) + totalCal;
+        result.message = `Registrado en ${meal}: ${foodMatches.map(f=>f.name).join(', ')}.\n`;
+        result.message += `~${totalCal} kcal, ${Math.round(totalProt)}g proteina.\n`;
+        result.message += `Total del dia: ${Math.round(dayTotal)} / ${S.goals.cal} kcal.`;
         return result;
     }
 
-    result.message = 'Para mejor precision, agrega tu API Key de Claude en Perfil > Configuracion. Asi podre entender mejor lo que comes y darte analisis personalizados.';
+    // Default response
+    result.message = `Puedo ayudarte con:\n- Comida: "Me comi una arepa con queso"\n- Ejercicio: "Hice 30 min de pesas"\n- Agua: "Tome un vaso de agua"\n- Estado: "Me siento bien/cansado"\n- Peso: "Mi peso es 75 kg"\n- Presion: "Mi presion es 120/80"\n- Resumen: "Como voy hoy?"\n\nPara IA avanzada, agrega tu API Key en Perfil.`;
     return result;
 }
 
