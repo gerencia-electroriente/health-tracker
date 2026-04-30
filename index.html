@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#059669">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="VitalQuest">
+    <title>VitalQuest</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x1f3af;</text></svg>">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23059669' width='100' height='100' rx='22'/><text y='.9em' font-size='70' x='15'>&#x1f3af;</text></svg>">
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+    <!-- Level Up Overlay -->
+    <div id="level-up-overlay" class="overlay hidden">
+        <div class="level-up-box">
+            <div class="level-up-stars">&#x2728;</div>
+            <h2>Subiste de Nivel!</h2>
+            <div class="level-up-number" id="level-up-number">5</div>
+            <p id="level-up-title">Guerrero de la Salud</p>
+            <button onclick="closeLevelUp()" class="btn-glow">Continuar</button>
+        </div>
+    </div>
+
+    <!-- Achievement Toast -->
+    <div id="achievement-toast" class="toast hidden">
+        <span id="ach-toast-icon">&#x1F3C6;</span>
+        <div>
+            <strong id="ach-toast-title">Logro!</strong>
+            <small id="ach-toast-desc"></small>
+        </div>
+    </div>
+
+    <!-- XP Toast -->
+    <div id="xp-toast" class="xp-toast hidden">+<span id="xp-toast-amount">10</span> XP</div>
+
+    <!-- ===== APP SHELL ===== -->
+    <div class="app-shell">
+
+        <!-- Header -->
+        <header class="header">
+            <div class="header-profile" onclick="switchTab('profile')">
+                <div class="avatar-mini" id="hdr-avatar">&#x1F9D1;</div>
+                <div class="header-info">
+                    <span class="header-name" id="hdr-name">VitalQuest</span>
+                    <div class="xp-mini-bar"><div class="xp-mini-fill" id="hdr-xp-fill"></div></div>
+                </div>
+            </div>
+            <div class="header-badges">
+                <div class="badge-streak" id="hdr-streak">&#x1F525; 0</div>
+                <div class="badge-level" id="hdr-level">Nv.1</div>
+            </div>
+        </header>
+
+        <!-- ===== TAB: CHAT (AI) ===== -->
+        <section id="tab-chat" class="tab active">
+            <!-- Quick Actions -->
+            <div class="quick-actions" id="quick-actions">
+                <button class="qa-btn" onclick="quickAction('water')">&#x1F4A7; Agua</button>
+                <button class="qa-btn" onclick="quickAction('mood')">&#x1F60A; Estado</button>
+                <button class="qa-btn" onclick="quickAction('weight')">&#x2696;&#xFE0F; Peso</button>
+                <button class="qa-btn" onclick="quickAction('bp')">&#x1FA78; Presion</button>
+                <button class="qa-btn" onclick="quickAction('photo')">&#x1F4F7; Foto</button>
+            </div>
+
+            <!-- Chat Messages -->
+            <div class="chat-area" id="chat-area">
+                <div class="chat-welcome" id="chat-welcome">
+                    <div class="welcome-icon">&#x1F3AF;</div>
+                    <h2>Hola! Soy tu asistente VitalQuest</h2>
+                    <p>Cuentame que comiste, como te sientes, o que ejercicio hiciste. Yo me encargo del resto.</p>
+                    <div class="welcome-suggestions">
+                        <button class="suggestion-chip" onclick="sendSuggestion('Me comi una arepa con queso y un cafe con leche')">&#x1F950; "Me comi una arepa con queso y un cafe"</button>
+                        <button class="suggestion-chip" onclick="sendSuggestion('Hice 30 minutos de pesas en el gimnasio')">&#x1F4AA; "Hice 30 min de pesas"</button>
+                        <button class="suggestion-chip" onclick="sendSuggestion('Me siento cansado hoy, dormi mal')">&#x1F634; "Me siento cansado"</button>
+                        <button class="suggestion-chip" onclick="sendSuggestion('Mi presion es 120/80 y peso 75 kg')">&#x1FA78; "Mi presion es 120/80"</button>
+                        <button class="suggestion-chip" onclick="sendSuggestion('Que he comido hoy? Dame un resumen')">&#x1F4CA; "Dame un resumen del dia"</button>
+                        <button class="suggestion-chip" onclick="sendSuggestion('Fui al mercado y compre pollo, arroz, bananos y leche')">&#x1F6D2; "Compre pollo, arroz..."</button>
+                    </div>
+                </div>
+                <div id="chat-messages"></div>
+            </div>
+
+            <!-- Chat Input -->
+            <div class="chat-input-area">
+                <div class="chat-input-row">
+                    <button class="btn-voice" id="btn-voice" onclick="toggleVoice()" title="Voz">&#x1F3A4;</button>
+                    <textarea id="chat-input" placeholder="Cuentame... que comiste, como te sientes, ejercicio..." rows="1" oninput="autoGrow(this)"></textarea>
+                    <button class="btn-send" id="btn-send" onclick="sendMessage()">&#x27A4;</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== TAB: DASHBOARD ===== -->
+        <section id="tab-dashboard" class="tab">
+            <div class="tab-scroll">
+                <div class="tab-title">
+                    <h2>Dashboard</h2>
+                    <span class="date-pill" id="dash-date"></span>
+                </div>
+
+                <!-- Ring Cards -->
+                <div class="rings-row">
+                    <div class="ring-card">
+                        <canvas id="ring-cal" width="90" height="90"></canvas>
+                        <div class="ring-label"><b id="r-cal">0</b><small>kcal</small></div>
+                    </div>
+                    <div class="ring-card">
+                        <canvas id="ring-prot" width="90" height="90"></canvas>
+                        <div class="ring-label"><b id="r-prot">0</b><small>g prot</small></div>
+                    </div>
+                    <div class="ring-card">
+                        <canvas id="ring-water" width="90" height="90"></canvas>
+                        <div class="ring-label"><b id="r-water">0</b><small>vasos</small></div>
+                    </div>
+                    <div class="ring-card">
+                        <canvas id="ring-steps" width="90" height="90"></canvas>
+                        <div class="ring-label"><b id="r-steps">0</b><small>pasos</small></div>
+                    </div>
+                </div>
+
+                <!-- Macros Card -->
+                <div class="card-dash">
+                    <h3>Macronutrientes</h3>
+                    <div class="macros-bars">
+                        <div class="macro-row">
+                            <span class="macro-name">Proteina</span>
+                            <div class="macro-bar"><div class="macro-fill prot" id="mb-prot"></div></div>
+                            <span class="macro-val" id="mv-prot">0g</span>
+                        </div>
+                        <div class="macro-row">
+                            <span class="macro-name">Carbos</span>
+                            <div class="macro-bar"><div class="macro-fill carbs" id="mb-carbs"></div></div>
+                            <span class="macro-val" id="mv-carbs">0g</span>
+                        </div>
+                        <div class="macro-row">
+                            <span class="macro-name">Grasas</span>
+                            <div class="macro-bar"><div class="macro-fill fats" id="mb-fats"></div></div>
+                            <span class="macro-val" id="mv-fats">0g</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Vitals -->
+                <div class="card-dash">
+                    <h3>Signos Vitales</h3>
+                    <div class="vitals-row">
+                        <div class="vital-chip"><span>&#x2764;&#xFE0F;</span><b id="v-hr">--</b><small>bpm</small></div>
+                        <div class="vital-chip"><span>&#x1FA78;</span><b id="v-bp">--</b><small>mmHg</small></div>
+                        <div class="vital-chip"><span>&#x1F4A4;</span><b id="v-sleep">--</b><small>hrs</small></div>
+                        <div class="vital-chip"><span>&#x2696;&#xFE0F;</span><b id="v-weight">--</b><small>kg</small></div>
+                    </div>
+                </div>
+
+                <!-- Mood Timeline -->
+                <div class="card-dash">
+                    <h3>Estado de Animo</h3>
+                    <div class="mood-track" id="mood-track">
+                        <span class="mood-empty">Registra como te sientes en el chat</span>
+                    </div>
+                </div>
+
+                <!-- Weekly Calories -->
+                <div class="card-dash">
+                    <h3>Calorias Semanal</h3>
+                    <div class="chart-box"><canvas id="chart-weekly"></canvas></div>
+                </div>
+
+                <!-- Weight Trend -->
+                <div class="card-dash">
+                    <h3>Tendencia de Peso</h3>
+                    <div class="chart-box"><canvas id="chart-weight"></canvas></div>
+                </div>
+
+                <!-- BP Chart -->
+                <div class="card-dash">
+                    <h3>Presion Arterial</h3>
+                    <div class="chart-box"><canvas id="chart-bp"></canvas></div>
+                </div>
+
+                <!-- Exercise Weekly -->
+                <div class="card-dash">
+                    <h3>Ejercicio Semanal</h3>
+                    <div class="chart-box"><canvas id="chart-exercise"></canvas></div>
+                </div>
+
+                <!-- AI Insights -->
+                <div class="card-dash card-insight" id="ai-insight-card">
+                    <h3>&#x1F9E0; Insights de IA</h3>
+                    <p id="ai-insight-text">Registra tus comidas y actividades para recibir analisis personalizados.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== TAB: TIMELINE ===== -->
+        <section id="tab-timeline" class="tab">
+            <div class="tab-scroll">
+                <div class="tab-title">
+                    <h2>Historial</h2>
+                    <div class="date-nav">
+                        <button onclick="prevDay()">&#x25C0;</button>
+                        <span id="timeline-date"></span>
+                        <button onclick="nextDay()">&#x25B6;</button>
+                    </div>
+                </div>
+                <div id="timeline-content"></div>
+            </div>
+        </section>
+
+        <!-- ===== TAB: PROFILE ===== -->
+        <section id="tab-profile" class="tab">
+            <div class="tab-scroll">
+                <div class="tab-title"><h2>Perfil & Logros</h2></div>
+
+                <!-- Player Card -->
+                <div class="player-hero">
+                    <div class="player-avatar-lg" id="p-avatar">&#x1F9D1;</div>
+                    <h3 id="p-name">Aventurero</h3>
+                    <span class="player-rank" id="p-rank">Novato de la Salud</span>
+                    <div class="level-display">
+                        <span>Nivel <b id="p-level">1</b></span>
+                        <div class="xp-bar-lg"><div class="xp-fill-lg" id="p-xp-fill"></div></div>
+                        <small id="p-xp-text">0 / 100 XP</small>
+                    </div>
+                </div>
+
+                <!-- Stats -->
+                <div class="stats-row">
+                    <div class="stat"><b id="s-days">0</b><small>Dias</small></div>
+                    <div class="stat"><b id="s-streak">0</b><small>Racha</small></div>
+                    <div class="stat"><b id="s-best">0</b><small>Mejor</small></div>
+                    <div class="stat"><b id="s-xp">0</b><small>XP</small></div>
+                </div>
+
+                <!-- Achievements -->
+                <div class="card-dash">
+                    <h3>Logros <span id="ach-counter">0/0</span></h3>
+                    <div class="ach-grid" id="ach-grid"></div>
+                </div>
+
+                <!-- Settings -->
+                <div class="card-dash">
+                    <h3>Configuracion</h3>
+                    <div class="settings-form">
+                        <div class="sf-row">
+                            <label>Nombre</label>
+                            <input type="text" id="set-name" placeholder="Tu nombre" onchange="saveSettings()">
+                        </div>
+                        <div class="sf-row">
+                            <label>Meta calorias</label>
+                            <input type="number" id="set-cal" value="2000" onchange="saveSettings()">
+                        </div>
+                        <div class="sf-row">
+                            <label>Meta proteina (g)</label>
+                            <input type="number" id="set-prot" value="150" onchange="saveSettings()">
+                        </div>
+                        <div class="sf-row">
+                            <label>Meta agua (vasos)</label>
+                            <input type="number" id="set-water" value="8" onchange="saveSettings()">
+                        </div>
+                        <div class="sf-row">
+                            <label>Meta pasos</label>
+                            <input type="number" id="set-steps" value="10000" onchange="saveSettings()">
+                        </div>
+                        <div class="sf-row">
+                            <label>Peso objetivo (kg)</label>
+                            <input type="number" id="set-weight-goal" step="0.1" onchange="saveSettings()">
+                        </div>
+                        <div class="sf-row">
+                            <label>API Key Claude</label>
+                            <input type="password" id="set-apikey" placeholder="sk-ant-..." onchange="saveSettings()">
+                            <small class="sf-hint">Necesaria para IA. Se guarda solo en tu dispositivo.</small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Import / Export -->
+                <div class="card-dash">
+                    <h3>Datos</h3>
+                    <div class="data-buttons">
+                        <button class="btn-outline" onclick="document.getElementById('imp-health').click()">&#x1F34E; Apple Health (XML)</button>
+                        <button class="btn-outline" onclick="document.getElementById('imp-femmto').click()">&#x1FA78; Femmto (CSV)</button>
+                        <button class="btn-outline" onclick="document.getElementById('imp-zepp').click()">&#x231A; Zepp Life (CSV)</button>
+                        <button class="btn-outline" onclick="document.getElementById('imp-fitness').click()">&#x1F3C3; Fitness (CSV)</button>
+                        <button class="btn-outline" onclick="exportData()">&#x1F4E4; Exportar Backup</button>
+                        <button class="btn-outline" onclick="document.getElementById('imp-backup').click()">&#x1F4E5; Restaurar Backup</button>
+                    </div>
+                    <input type="file" id="imp-health" accept=".xml" onchange="importAppleHealth(this)" hidden>
+                    <input type="file" id="imp-femmto" accept=".csv,.json" onchange="importFemmto(this)" hidden>
+                    <input type="file" id="imp-zepp" accept=".csv,.json" onchange="importZeppLife(this)" hidden>
+                    <input type="file" id="imp-fitness" accept=".csv,.json,.tcx" onchange="importFitness(this)" hidden>
+                    <input type="file" id="imp-backup" accept=".json" onchange="restoreBackup(this)" hidden>
+                    <div class="import-log" id="import-log"></div>
+                </div>
+
+                <!-- Apple Shortcuts Guide -->
+                <div class="card-dash card-tip">
+                    <h3>&#x1F4F1; Sincronizacion Automatica</h3>
+                    <p>Para sincronizar automaticamente con Apple Health, crea un <b>Atajo de iOS</b>:</p>
+                    <ol>
+                        <li>Abre la app <b>Atajos</b> en tu iPhone</li>
+                        <li>Crea un atajo que exporte datos de Salud</li>
+                        <li>Configura una automatizacion diaria</li>
+                        <li>Los datos se importaran al abrir la app</li>
+                    </ol>
+                    <p>Tambien puedes decirme por chat: <i>"importa mis datos de salud"</i></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Bottom Nav -->
+        <nav class="nav-bar">
+            <button class="nav-btn active" onclick="switchTab('chat', this)">
+                <span class="nav-ico">&#x1F4AC;</span><span class="nav-txt">Chat IA</span>
+            </button>
+            <button class="nav-btn" onclick="switchTab('dashboard', this)">
+                <span class="nav-ico">&#x1F4CA;</span><span class="nav-txt">Dashboard</span>
+            </button>
+            <button class="nav-btn" onclick="switchTab('timeline', this)">
+                <span class="nav-ico">&#x1F4C5;</span><span class="nav-txt">Historial</span>
+            </button>
+            <button class="nav-btn" onclick="switchTab('profile', this)">
+                <span class="nav-ico">&#x1F464;</span><span class="nav-txt">Perfil</span>
+            </button>
+        </nav>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
